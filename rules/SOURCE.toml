@@ -1,0 +1,18 @@
+# Where `rules/gitleaks.toml` and `rules/LICENSE-gitleaks` come from. Both files
+# are byte-for-byte copies and are never edited: every difference lives in
+# `rules/overlay.toml`. A gitleaks bump replaces both files and every value
+# below, and `tests/rules.rs` fails until they agree.
+
+repository = "https://github.com/gitleaks/gitleaks"
+version = "8.30.1"
+tag = "v8.30.1"
+# The object `refs/tags/v8.30.1` points at. The tag is lightweight, so this is
+# the tagged commit itself.
+tag_object = "83d9cd684c87d95d656c1458ef04895a7f1cbd8e"
+
+path = "config/gitleaks.toml"
+sha256 = "e163e53b9e7e8a8511e77271e2b323ed057759542a6d988258afe3a1fa329caf"
+
+license_path = "LICENSE"
+license = "MIT"
+license_sha256 = "e3884b252b3bfc045e55be43a34d1e80da070bc6f804ac95bf4660e97d62ebc6"
