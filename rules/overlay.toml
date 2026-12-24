@@ -1,0 +1,65 @@
+# Every difference between the scanner's rule set and the vendored gitleaks
+# file `rules/gitleaks.toml`, which is never edited (plan Decision 5). Each
+# entry must still apply: a patch whose original is gone or already compiles,
+# an allow for a rule that is not active, or a rule id gitleaks already uses
+# refuses `Scanner::new`, so a gitleaks bump fails a test instead of carrying a
+# stale entry.
+#
+# A false positive is fixed here, in a pull request to this crate: add the text
+# to the benign corpus first, then the narrowest allow (plan, "False
+# positives"). There is no ignore file and no inline marker.
+
+# PATCHES. Go's RE2 reads a `{` that does not start a repetition as a literal;
+# the Rust `regex` crate refuses it. Each patch names its place (the global
+# allowlist, or a rule id and the index of its allowlist), the original string,
+# and a replacement that differs only by `\{` and `\}`.
+
+[[patches]]
+name = "global-dollar-brace-digits"
+original = '''^\$(?:\d+|{\d+})$'''
+replacement = '''^\$(?:\d+|\{\d+\})$'''
+
+[[patches]]
+name = "global-dollar-brace-name"
+original = '''^\${(?:[A-Z_]+|[a-z_]+)}$'''
+replacement = '''^\$\{(?:[A-Z_]+|[a-z_]+)\}$'''
+
+[[patches]]
+name = "curl-auth-user-template-pair"
+rule = "curl-auth-user"
+allowlist = 0
+original = '''['"]?\$?{{[^}]+}}['"]?:['"]?\$?{{[^}]+}}['"]?'''
+replacement = '''['"]?\$?\{\{[^}]+\}\}['"]?:['"]?\$?\{\{[^}]+\}\}['"]?'''
+
+[[patches]]
+name = "generic-api-key-js-import"
+rule = "generic-api-key"
+allowlist = 2
+original = '''import[ \t]+{[ \t\w,]+}[ \t]+from[ \t]+['"][^'"]+['"]'''
+replacement = '''import[ \t]+\{[ \t\w,]+\}[ \t]+from[ \t]+['"][^'"]+['"]'''
+
+# ALLOWS. UUIDs are task ids and idempotency keys in this estate's text, and
+# the stock `generic-api-key` flags `key` or `token`, then `:` or `=`, then a
+# UUID (plan Decision 14). A secret that is exactly a canonical UUID
+# (8-4-4-4-12 hexadecimal) is allowed. A 40- or 64-character hex string is
+# still refused.
+
+[[allows]]
+name = "generic-api-key-uuid"
+rule = "generic-api-key"
+regexTarget = "secret"
+regexes = [
+    '''(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$''',
+]
+
+# RULES. Run after the gitleaks rules, in this order.
+
+# From the engine's gate (`yadgar/_shared/security/secrets.py`): a database
+# URL with an inline password. The gitleaks defaults do not flag it, and
+# without it the successor refuses less than the predecessor (plan Decision
+# 15). The secret is the whole match.
+[[rules]]
+id = "yadgar-connection-string"
+description = "Found a database connection string with an inline password."
+regex = '''(?i)(?:mysql|postgres|postgresql|mongodb|redis)://\w+:[^@\s]+@'''
+keywords = ["://"]

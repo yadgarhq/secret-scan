@@ -13,3 +13,19 @@ unsafe_code = "forbid"
 [lints.clippy]
 # D59: warnings are errors at commit time, not in review.
 all = { level = "deny", priority = -1 }
+
+[dependencies]
+# The rules compile as byte regexes with Unicode classes off: Go's `\w`, `\d`,
+# `\s` and `\b` are ASCII, and the plan's spike measured this about 60 times
+# faster to compile and to scan than Unicode classes (Decision 6).
+regex = "1"
+# The two rule files are parsed once, in `Scanner::new`, from `include_str!`
+# (Decision 7). No file, environment or network is read at run time.
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+thiserror = "2"
+
+[dev-dependencies]
+# `tests/rules.rs` checks the vendored file's SHA-256 against `rules/SOURCE.toml`.
+# The version cache already carries.
+sha2 = "0.11"
