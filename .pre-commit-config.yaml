@@ -5,9 +5,12 @@ repos:
     rev: v5.0.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^rules/gitleaks\.toml$
       - id: end-of-file-fixer
+        exclude: ^rules/gitleaks\.toml$
       - id: mixed-line-ending
         args: [--fix=lf]
+        exclude: ^rules/gitleaks\.toml$
       - id: check-merge-conflict
         args: [--assume-in-merge]
       - id: check-added-large-files
