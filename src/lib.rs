@@ -13,6 +13,8 @@
 use std::time::Duration;
 
 mod finding;
+#[cfg(feature = "fixtures")]
+pub mod fixtures;
 mod overlay;
 mod refusal;
 mod rules;
@@ -109,6 +111,10 @@ pub struct Scanner {
 
 impl Scanner {
     /// Parses the vendored rule file and the overlay, and compiles every rule.
+    ///
+    /// Build the scanner once at boot and share it. Each build leaks about 223
+    /// rule ids through `Box::leak`, so a scanner built per request grows the
+    /// process without bound.
     ///
     /// # Errors
     ///

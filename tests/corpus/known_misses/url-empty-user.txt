@@ -1,0 +1,1 @@
+REDIS_URL=redis://:changeme@cache.internal:6379

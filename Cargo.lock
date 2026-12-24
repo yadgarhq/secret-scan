@@ -299,4 +299,5 @@ dependencies = [
  "sha2",
  "thiserror",
  "toml",
+ "yadgar-secret-scan",
 ]

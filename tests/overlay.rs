@@ -110,7 +110,7 @@ fn the_overlay_rule_is_the_engines_connection_string_rule() {
     assert_eq!(rule["id"].as_str(), Some("yadgar-connection-string"));
     assert_eq!(
         rule["regex"].as_str(),
-        Some(r"(?i)(?:mysql|postgres|postgresql|mongodb|redis)://\w+:[^@\s]+@")
+        Some(r"(?i)(?:mysql|postgres|postgresql|mongodb|redis)://(?u:\w)+:[^@\s]+@")
     );
     assert_eq!(strings(&rule["keywords"]), ["://"]);
     assert!(rule.get("entropy").is_none());
