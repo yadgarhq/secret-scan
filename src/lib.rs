@@ -12,8 +12,14 @@
 
 use std::time::Duration;
 
+mod finding;
 mod overlay;
+mod refusal;
 mod rules;
+mod scan;
+
+pub use finding::{Field, Finding, ScanError, Verdict};
+pub use refusal::{Refusal, SECRET_DETECTED, SECRET_SCAN_INCOMPLETE};
 
 use rules::{GITLEAKS_SHA256, GITLEAKS_VERSION};
 
@@ -80,6 +86,9 @@ pub enum BuildError {
     /// would never match.
     #[error("overlay rule {rule_id} carries a path, and a field has none")]
     OverlayRuleWithPath { rule_id: String },
+    /// The keyword prefilter does not build.
+    #[error("the keyword prefilter does not build: {message}")]
+    Keywords { message: String },
     /// An overlay entry names a rule that is not active.
     #[error("overlay entry {entry} names rule {rule_id}, which is not an active rule")]
     UnknownRule { entry: String, rule_id: String },
@@ -88,16 +97,13 @@ pub enum BuildError {
     DuplicateRule { rule_id: String },
 }
 
-/// The compiled rule set and the bounds. Built once at boot; immutable.
+/// The compiled rule set, the keyword prefilter and the bounds. Built once at
+/// boot; immutable, `Send` and `Sync`.
 #[derive(Debug)]
 pub struct Scanner {
-    #[expect(dead_code, reason = "the scan (stage SS2) reads the bounds")]
     limits: Limits,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the scan (stage SS2) reads the rules")
-    )]
     rules: rules::RuleSet,
+    prefilter: scan::Prefilter,
     info: RuleSetInfo,
 }
 
@@ -134,6 +140,7 @@ impl Scanner {
         overlay::apply_patches(&mut file, &overlay.patches)?;
         let mut rules = rules::compile(file)?;
         overlay::extend(&mut rules, overlay)?;
+        let prefilter = scan::Prefilter::new(&rules)?;
         let info = RuleSetInfo {
             gitleaks_version: GITLEAKS_VERSION,
             gitleaks_sha256: GITLEAKS_SHA256,
@@ -142,6 +149,7 @@ impl Scanner {
         Ok(Self {
             limits,
             rules,
+            prefilter,
             info,
         })
     }
