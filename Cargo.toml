@@ -7,6 +7,12 @@ license = "Apache-2.0"
 description = "The shared synchronous secret scanner."
 repository = "https://github.com/yadgarhq/secret-scan"
 
+[features]
+# Test values for the consumers: `fixtures::flagged()` and
+# `fixtures::benign()`. Off by default; a consumer names it in its
+# dev-dependencies only.
+fixtures = []
+
 [lints.rust]
 unsafe_code = "forbid"
 
@@ -32,3 +38,11 @@ thiserror = "2"
 # `tests/rules.rs` checks the vendored file's SHA-256 against `rules/SOURCE.toml`.
 # The version cache already carries.
 sha2 = "0.11"
+# The integration tests exercise `fixtures`, so they build the crate with the
+# feature on. `cargo test --no-default-features` still builds them.
+yadgar-secret-scan = { path = ".", features = ["fixtures"] }
+
+[profile.test]
+# The budget test (tests/budget.rs) measures the speed a consumer sees in a
+# release build (plan, SS3).
+opt-level = 2

@@ -334,3 +334,45 @@ fn without_the_overlay_allow_a_uuid_after_key_is_a_generic_finding() {
     let full = Scanner::new(test_limits()).unwrap();
     assert_eq!(hits(&full, &text), []);
 }
+
+/// The dedupe drops a generic finding only for a specific finding in the SAME
+/// field. Both fields here start on line 0, so only the field test in
+/// `select` tells them apart: field `a` holds a GitHub token, and field `b`
+/// holds the token's tail after `token`, a generic finding whose secret that
+/// token contains.
+#[test]
+fn a_specific_finding_in_another_field_does_not_drop_a_generic_one() {
+    let tail = "x7Kp2QmZ9vLr4TnW8bYc3HdF6jGs1NaE5uRk";
+    let github = ["gh", "p_", tail].concat();
+    let generic = ["token", ": ", tail].concat();
+    let scanner = Scanner::new(test_limits()).unwrap();
+    let found = |fields: &[Field<'_>]| match scanner.scan(fields).unwrap() {
+        Verdict::Clean => Vec::new(),
+        Verdict::Flagged(f) => f
+            .into_iter()
+            .map(|f| (f.field, f.rule_id))
+            .collect::<Vec<_>>(),
+    };
+    let a = Field {
+        name: "a",
+        text: &github,
+    };
+    let b = Field {
+        name: "b",
+        text: &generic,
+    };
+    assert_eq!(
+        found(&[a, b]),
+        [
+            ("a".to_owned(), "github-pat"),
+            ("b".to_owned(), "generic-api-key")
+        ]
+    );
+    // The same two texts in one field: the generic finding is dropped.
+    let joined = format!("{github} {generic}");
+    let one = found(&[Field {
+        name: "a",
+        text: &joined,
+    }]);
+    assert_eq!(one, [("a".to_owned(), "github-pat")]);
+}

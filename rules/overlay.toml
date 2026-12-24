@@ -57,9 +57,11 @@ regexes = [
 # From the engine's gate (`yadgar/_shared/security/secrets.py`): a database
 # URL with an inline password. The gitleaks defaults do not flag it, and
 # without it the successor refuses less than the predecessor (plan Decision
-# 15). The secret is the whole match.
+# 15). The secret is the whole match. The user part reads Unicode word
+# characters, `(?u:\w)`, because Python's `\w` in the gate does; the scanner
+# builds every other class as ASCII.
 [[rules]]
 id = "yadgar-connection-string"
 description = "Found a database connection string with an inline password."
-regex = '''(?i)(?:mysql|postgres|postgresql|mongodb|redis)://\w+:[^@\s]+@'''
+regex = '''(?i)(?:mysql|postgres|postgresql|mongodb|redis)://(?u:\w)+:[^@\s]+@'''
 keywords = ["://"]
