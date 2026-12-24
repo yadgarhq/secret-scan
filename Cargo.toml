@@ -1,0 +1,15 @@
+[package]
+name = "yadgar-secret-scan"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.100.1"
+license = "Apache-2.0"
+description = "The shared synchronous secret scanner."
+repository = "https://github.com/yadgarhq/secret-scan"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+# D59: warnings are errors at commit time, not in review.
+all = { level = "deny", priority = -1 }
