@@ -6,6 +6,7 @@
 
 use std::collections::HashSet;
 
+use aho_corasick::AhoCorasick;
 use regex::bytes::{Regex, RegexBuilder};
 use serde::Deserialize;
 
@@ -82,22 +83,26 @@ pub(crate) enum Condition {
 }
 
 #[derive(Debug)]
-#[expect(dead_code, reason = "the scan (stage SS2) reads the allowlists")]
 pub(crate) struct Allowlist {
     pub target: Target,
     pub condition: Condition,
     pub regexes: Vec<Regex>,
     /// Lowercase, as gitleaks folds them at load.
     pub stopwords: Vec<String>,
+    /// The stopwords as one automaton, ASCII case insensitive: gitleaks
+    /// lowercases the secret and matches its stopword trie. `None` when there
+    /// are no stopwords.
+    pub stopword_matcher: Option<AhoCorasick>,
     /// The allowlist names `paths` or `commits`. A field has neither, so
     /// those criteria never match: under `AND` the allowlist never allows.
     pub has_paths_or_commits: bool,
 }
 
 #[derive(Debug)]
-#[expect(dead_code, reason = "the scan (stage SS2) reads the rules")]
 pub(crate) struct Rule {
-    pub id: String,
+    /// Leaked once, when the scanner is built, so a `Finding` can carry it as
+    /// `&'static str`. A consumer builds one scanner at boot.
+    pub id: &'static str,
     pub regex: Regex,
     pub secret_group: Option<usize>,
     pub entropy: Option<f64>,
@@ -108,7 +113,6 @@ pub(crate) struct Rule {
 
 #[derive(Debug)]
 pub(crate) struct RuleSet {
-    #[expect(dead_code, reason = "the scan (stage SS2) reads the global allowlist")]
     pub global: Allowlist,
     /// Active rules, in file order, the overlay rules last.
     pub rules: Vec<Rule>,
@@ -181,7 +185,7 @@ pub(crate) fn rule(raw: RawRule) -> Result<Rule, BuildError> {
         .map(|(i, a)| allowlist(a, &format!("rule {} allowlists[{i}]", raw.id)))
         .collect::<Result<_, _>>()?;
     Ok(Rule {
-        id: raw.id,
+        id: Box::leak(raw.id.into_boxed_str()),
         regex: compiled,
         secret_group: raw.secret_group,
         entropy: raw.entropy,
@@ -234,11 +238,25 @@ pub(crate) fn allowlist(raw: RawAllowlist, place: &str) -> Result<Allowlist, Bui
             })
         })
         .collect::<Result<_, _>>()?;
+    let stopwords: Vec<String> = raw.stopwords.iter().map(|w| w.to_lowercase()).collect();
+    let stopword_matcher = if stopwords.is_empty() {
+        None
+    } else {
+        let matcher = AhoCorasick::builder()
+            .ascii_case_insensitive(true)
+            .build(&stopwords)
+            .map_err(|e| BuildError::Allowlist {
+                place: place.to_owned(),
+                message: format!("stopwords do not build: {e}"),
+            })?;
+        Some(matcher)
+    };
     Ok(Allowlist {
         target,
         condition,
         regexes,
-        stopwords: raw.stopwords.iter().map(|w| w.to_lowercase()).collect(),
+        stopwords,
+        stopword_matcher,
         has_paths_or_commits: !raw.paths.is_empty() || !raw.commits.is_empty(),
     })
 }
