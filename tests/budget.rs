@@ -120,10 +120,9 @@ fn scanner_new_returns_within_1_second() {
 /// Crafted input: a mebibyte of findings on one line. The cost is not in
 /// `select`: it grows with the square of the findings, in the rule pass,
 /// where each finding runs the allowlist regexes over the whole line, as
-/// gitleaks does. The deadline is checked between rule passes only, so one
-/// pass overshoots it (measured 2.8 s for a 1,000 ms deadline). The scan must
-/// fail closed, never return `Clean`, and end within a bound that a slow
-/// runner also meets. Yaadgaar task 1144 owns the fix.
+/// gitleaks does. The rule pass checks the deadline between matches, so the
+/// scan ends with `DeadlineExceeded` within twice the 1,000 ms deadline
+/// (before the check it took 2.8 s). It must fail closed, never `Clean`.
 #[test]
 fn a_mebibyte_of_findings_on_one_line_fails_closed_and_ends() {
     let scanner = Scanner::new(limits()).expect("the vendored rule set builds");
@@ -137,11 +136,8 @@ fn a_mebibyte_of_findings_on_one_line_fails_closed_and_ends() {
     let time = started.elapsed();
     eprintln!("budget: crafted 1 MiB of findings on one line = {time:?}, {verdict:?}");
     assert!(
-        matches!(
-            verdict,
-            Ok(Verdict::Flagged(_)) | Err(ScanError::DeadlineExceeded { .. })
-        ),
+        matches!(verdict, Err(ScanError::DeadlineExceeded { .. })),
         "{verdict:?}"
     );
-    assert!(time <= Duration::from_secs(30), "{time:?}");
+    assert!(time <= Duration::from_secs(2), "{time:?}");
 }

@@ -110,8 +110,8 @@ impl Scanner {
     ///
     /// [`ScanError::InputTooLarge`] when the field texts add up to more than
     /// `max_input_bytes`; no regex runs. [`ScanError::DeadlineExceeded`] when
-    /// the scan passes `deadline`; it is checked before each rule pass and
-    /// while the findings are selected. Both refuse the write.
+    /// the scan passes `deadline`; it is checked before each rule pass, before
+    /// each match inside a pass, and while the findings are selected. Both refuse the write.
     pub fn scan(&self, fields: &[Field<'_>]) -> Result<Verdict, ScanError> {
         let bytes = fields
             .iter()
@@ -136,7 +136,7 @@ impl Scanner {
         for (r, rule) in self.rules.rules.iter().enumerate() {
             clock.check()?;
             for text in texts.iter().filter(|t| self.prefilter.runs(r, &t.seen)) {
-                detect_rule(&self.rules.global, rule, r, text, &mut hits);
+                detect_rule(&self.rules.global, rule, r, text, &clock, &mut hits)?;
             }
         }
         let kept = self.select(hits, fields, &clock)?;
@@ -222,9 +222,19 @@ pub(crate) fn deadline_ms(deadline: Duration) -> u64 {
     u64::try_from(deadline.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// gitleaks `detectRule` for one rule over one field.
-fn detect_rule(global: &Allowlist, rule: &Rule, r: usize, text: &Text<'_>, hits: &mut Vec<Hit>) {
+/// gitleaks `detectRule` for one rule over one field. The clock is read
+/// before each match: one match costs at most a few allowlist regex runs over
+/// its line, so the scan overshoots the deadline by one match, not by a pass.
+fn detect_rule(
+    global: &Allowlist,
+    rule: &Rule,
+    r: usize,
+    text: &Text<'_>,
+    clock: &Clock,
+    hits: &mut Vec<Hit>,
+) -> Result<(), ScanError> {
     for m in rule.regex.find_iter(text.bytes) {
+        clock.check()?;
         // `strings.Trim(match, "\n")`. gitleaks then sets the match end to
         // `start + len(trimmed)` and keeps the untrimmed start; the line is
         // cut from those two indices.
@@ -259,6 +269,7 @@ fn detect_rule(global: &Allowlist, rule: &Rule, r: usize, text: &Text<'_>, hits:
             start_line,
         });
     }
+    Ok(())
 }
 
 /// The secret's range in the trimmed match. gitleaks runs the regex again
