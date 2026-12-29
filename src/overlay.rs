@@ -62,7 +62,7 @@ pub(crate) fn apply_patches(file: &mut RawFile, patches: &[Patch]) -> Result<(),
             patch: patch.name.clone(),
             reason,
         };
-        let regexes = place(file, patch).map_err(&refuse)?;
+        let regexes = place(file, patch).map_err(refuse)?;
         let mut hits = regexes.iter_mut().filter(|r| **r == patch.original);
         let (Some(slot), None) = (hits.next(), hits.next()) else {
             return Err(refuse(
