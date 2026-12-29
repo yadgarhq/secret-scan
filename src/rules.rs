@@ -126,6 +126,54 @@ pub(crate) fn regex(pattern: &str) -> Result<Regex, regex::Error> {
     RegexBuilder::new(pattern).unicode(false).build()
 }
 
+/// `Some(text)` when the pattern holds a counted repetition with whitespace
+/// inside its braces, such as `{ 2}`, `{2 }` or `{2, 3}`.
+///
+/// Go RE2 reads such a brace as literal text. Rust `regex` reads it as a
+/// repetition. Both compile, so no patch fires and the two engines disagree
+/// without a signal. The loader refuses the pattern. Braces that are escaped,
+/// or inside a character class, are literal in both engines and pass.
+fn spaced_repetition(pattern: &str) -> Option<&str> {
+    let bytes = pattern.as_bytes();
+    let mut class_depth = 0_usize;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 1,
+            b'[' => class_depth += 1,
+            b']' if class_depth > 0 => class_depth -= 1,
+            b'{' if class_depth == 0 => {
+                if let Some(len) = bytes[i + 1..].iter().position(|&b| b == b'}') {
+                    let inner = &bytes[i + 1..i + 1 + len];
+                    let counted = inner
+                        .iter()
+                        .all(|b| b.is_ascii_digit() || matches!(b, b',' | b' ' | b'\t'));
+                    if counted
+                        && inner.iter().any(u8::is_ascii_digit)
+                        && inner.iter().any(|b| matches!(b, b' ' | b'\t'))
+                    {
+                        return Some(&pattern[i..i + len + 2]);
+                    }
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// [`regex`], after the refusal of a repetition the two engines read apart.
+pub(crate) fn checked_regex(pattern: &str) -> Result<Regex, String> {
+    if let Some(found) = spaced_repetition(pattern) {
+        return Err(format!(
+            "whitespace inside the counted repetition {found:?}: Go reads it as literal text, \
+             Rust as a repetition"
+        ));
+    }
+    regex(pattern).map_err(|e| e.to_string())
+}
+
 pub(crate) fn parse(text: &str) -> Result<RawFile, BuildError> {
     toml::from_str(text).map_err(|e| BuildError::Parse {
         file: FILE,
@@ -166,9 +214,9 @@ pub(crate) fn rule(raw: RawRule) -> Result<Rule, BuildError> {
     let Some(pattern) = raw.regex else {
         return Err(BuildError::RuleWithoutRegex { rule_id: raw.id });
     };
-    let compiled = regex(&pattern).map_err(|e| BuildError::RuleRegex {
+    let compiled = checked_regex(&pattern).map_err(|message| BuildError::RuleRegex {
         rule_id: raw.id.clone(),
-        message: e.to_string(),
+        message,
     })?;
     if let Some(group) = raw.secret_group {
         if group == 0 || group >= compiled.captures_len() {
@@ -232,9 +280,9 @@ pub(crate) fn allowlist(raw: RawAllowlist, place: &str) -> Result<Allowlist, Bui
         .iter()
         .enumerate()
         .map(|(i, pattern)| {
-            regex(pattern).map_err(|e| BuildError::AllowlistRegex {
+            checked_regex(pattern).map_err(|message| BuildError::AllowlistRegex {
                 place: format!("{place} regexes[{i}]"),
-                message: e.to_string(),
+                message,
             })
         })
         .collect::<Result<_, _>>()?;

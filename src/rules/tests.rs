@@ -168,3 +168,76 @@ fn an_unknown_field_anywhere_in_the_rule_file_is_a_build_error() {
         );
     }
 }
+
+/// Go RE2 reads `{ 2}` as the literal text; Rust `regex` reads a repetition.
+/// Both compile, so no patch fires and the two engines silently disagree. The
+/// loader refuses the pattern instead.
+const SPACED_REPETITIONS: [&str; 8] = [
+    "a{ 2}", "a{2 }", "a{ 2 }", "a{ 2,3}", "a{2 ,3}", "a{2, 3}", "a{2,3 }",
+    // An escaped backslash, then a repetition.
+    r"\\{ 2}x",
+];
+
+#[test]
+fn a_rule_regex_with_whitespace_in_a_counted_repetition_is_refused() {
+    for pattern in SPACED_REPETITIONS {
+        let source = file(&format!(
+            "[[rules]]\nid = \"w\"\nregex = '''{pattern}'''\nkeywords = [\"a\"]\n"
+        ));
+        let error = build(&source).expect_err(pattern);
+        assert!(
+            matches!(&error, BuildError::RuleRegex { rule_id, message }
+                if rule_id == "w" && message.contains("whitespace")),
+            "{pattern}: {error:?}"
+        );
+    }
+}
+
+#[test]
+fn a_path_rule_regex_with_a_spaced_repetition_is_refused() {
+    let source = file("[[rules]]\nid = \"p\"\npath = '''x'''\nregex = '''a{ 2}'''\n");
+    let error = build(&source).expect_err("a skipped rule still loads");
+    assert!(
+        matches!(&error, BuildError::RuleRegex { rule_id, .. } if rule_id == "p"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn an_allowlist_regex_with_a_spaced_repetition_is_refused() {
+    for pattern in SPACED_REPETITIONS {
+        let global = format!("rules = []\n[allowlist]\nregexes = ['''{pattern}''']\n");
+        let error = build(&global).expect_err(pattern);
+        assert!(
+            matches!(&error, BuildError::AllowlistRegex { place, message }
+                if place == "global allowlist regexes[0]" && message.contains("whitespace")),
+            "{pattern}: {error:?}"
+        );
+        let rule = file(&format!(
+            "[[rules]]\nid = \"r\"\nregex = '''r'''\n[[rules.allowlists]]\nregexes = ['''{pattern}''']\n"
+        ));
+        assert!(
+            matches!(build(&rule), Err(BuildError::AllowlistRegex { .. })),
+            "{pattern}"
+        );
+    }
+}
+
+#[test]
+fn well_formed_and_literal_braces_are_not_refused() {
+    for pattern in [
+        "a{2}", "a{2,3}", "a{2,}", r"a\{ 2}", r"a\{ 2\}", "[{ 2}]", "[^ {2 }]", "x{2} {3}",
+    ] {
+        let source = file(&format!(
+            "[[rules]]\nid = \"ok\"\nregex = '''{pattern}'''\nkeywords = [\"a\"]\n"
+        ));
+        if let Err(error) = build(&source) {
+            panic!("{pattern}: {error:?}");
+        }
+    }
+}
+
+#[test]
+fn the_vendored_rule_set_holds_no_spaced_repetition() {
+    assert!(Scanner::new(test_limits()).is_ok());
+}
